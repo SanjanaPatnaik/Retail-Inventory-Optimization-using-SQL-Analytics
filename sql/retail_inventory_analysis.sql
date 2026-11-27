@@ -51,7 +51,7 @@ SELECT
     MAX(date) AS end_date
 FROM retail_inventory;
 
--- 2. Sales Performance Analyis --
+-- 2. Sales Performance Analysis --
 
 -- Total Revenue
 
@@ -77,20 +77,52 @@ FROM retail_inventory
 GROUP BY region
 ORDER BY region_revenue DESC;
 
+-- Category Performance by Region
 
--- 3. Timme-Based Analysis --
+SELECT
+    region,
+    category,
+    ROUND(SUM(revenue), 2) AS total_revenue,
+    SUM(units_sold) AS total_units_sold
+FROM retail_inventory
+GROUP BY region, category
+ORDER BY region, total_revenue DESC;
+
+
+-- 3. Time-Based Analysis --
 
 -- Monthly Revenue Trend 
 
 SELECT 
     year,
     month,
+    years_month,
     ROUND(SUM(revenue), 2) AS monthly_revenue
 FROM retail_inventory
-GROUP BY year, month
+GROUP BY year, month, years_month
 ORDER BY year, month;
 
--- Yearly Revenue Comparsion
+-- Monthly Revenue Trend by Category
+
+SELECT
+    years_month,
+    category,
+    ROUND(SUM(revenue), 2) AS monthly_category_revenue
+FROM retail_inventory
+GROUP BY years_month, category
+ORDER BY years_month, monthly_category_revenue DESC;
+
+-- Monthly Revenue Trend by Region
+
+SELECT
+    years_month,
+    region,
+    ROUND(SUM(revenue), 2) AS monthly_region_revenue
+FROM retail_inventory
+GROUP BY years_month, region
+ORDER BY years_month, monthly_region_revenue DESC;
+
+-- Yearly Revenue Comparison
 
 SELECT 
     year,
@@ -144,9 +176,9 @@ HAVING total_sold > avg_inventory
 ORDER BY total_sold DESC;
 
 
--- 6. Recorder Point & Optimization -- 
+-- 6. Reorder Point & Optimization -- 
 
--- Items Frequently Under Recorder Point 
+-- Items Frequently Under Reorder Point 
 
 SELECT
     category,
@@ -155,6 +187,41 @@ FROM retail_inventory
 WHERE inventory_level < reorder_point
 GROUP BY category
 ORDER BY understock_count DESC;
+
+-- Reorder-Point Risk Flagging & Restock Recommendation (Calculated in SQL)
+
+SELECT
+    store_id,
+    product_id,
+    category,
+    region,
+    inventory_level,
+    ROUND(demand_forecast * 1.2, 2) AS calculated_reorder_point,
+    CASE
+        WHEN inventory_level < ROUND(demand_forecast * 1.2, 2) THEN 'Understock'
+        WHEN inventory_level > ROUND(demand_forecast * 1.2, 2) * 1.5 THEN 'Overstock'
+        ELSE 'Optimal'
+    END AS risk_flag,
+    CASE
+        WHEN inventory_level < ROUND(demand_forecast * 1.2, 2)
+            THEN CEIL(ROUND(demand_forecast * 1.2, 2) - inventory_level)
+        ELSE 0
+    END AS recommended_restock_units
+FROM retail_inventory
+WHERE inventory_level < ROUND(demand_forecast * 1.2, 2)
+ORDER BY recommended_restock_units DESC
+LIMIT 20;
+
+-- Regional Inventory Risk Summary
+
+SELECT
+    region,
+    SUM(CASE WHEN inventory_level < reorder_point THEN 1 ELSE 0 END) AS understock_records,
+    SUM(CASE WHEN inventory_level > reorder_point * 1.5 THEN 1 ELSE 0 END) AS overstock_records,
+    SUM(CASE WHEN inventory_level >= reorder_point AND inventory_level <= reorder_point * 1.5 THEN 1 ELSE 0 END) AS optimal_records
+FROM retail_inventory
+GROUP BY region
+ORDER BY understock_records DESC;
 
 
 -- 7. Pricing & Discount Impact --
@@ -189,7 +256,7 @@ FROM retail_inventory
 GROUP BY weather_condition
 ORDER BY total_revenue DESC;
 
--- Sales During Hoildays / Promotions 
+-- Sales During Holidays / Promotions 
 
 SELECT
     holiday,
